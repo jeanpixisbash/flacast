@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# flacast — play your phone's music library on your Linux desktop.
+# Streams over KDE Connect's SFTP plugin into mpv, browses with fzf.
+# https://github.com/jeanpixisbash/flacast
+set -euo pipefail
+
+VERSION="0.1.0"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/flacast"
+CACHE="$CACHE_DIR/library.list"
+PHONE_MUSIC="${FLACAST_PHONE_MUSIC_DIR:-storage/emulated/0/Media/Music}"
+RADIO_TAIL=20
+
+export DISPLAY="${DISPLAY:-:0}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+
+usage() {
+  cat <<EOF
+flacast $VERSION — play your phone's music on your desktop (KDE Connect + mpv + fzf)
+
+Usage:
+  flacast                     play the whole phone library
+  flacast --fzf               interactive picker; when playback ends the
+                              picker reopens (ESC quits the session)
+  flacast --fzf --radio       after your picks, keep going with random tracks
+  flacast --shuffle           random order
+  flacast --refresh           rebuild the cached library listing
+  flacast --unmount           unmount the phone
+  flacast --help | --version
+
+Environment:
+  FLACAST_PHONE_MUSIC_DIR     music dir inside the phone
+                              (default: storage/emulated/0/Media/Music)
+
+Keys in the picker: type to filter · TAB to add more · ENTER to play · ESC to quit.
+Keys in mpv: SPACE pause · < > prev/next track · q quit.
+EOF
+}
+
+die() { printf 'flacast: %s\n' "$1" >&2; exit 1; }
+
+# ── KDE Connect plumbing ────────────────────────────────────────────────
+sftp_call() {
+  gdbus call --session --dest org.kde.kdeconnect \
+    --object-path "/modules/kdeconnect/devices/$DEV/sftp" \
+    --method "org.kde.kdeconnect.device.sftp.$1" 2>/dev/null
+}
+
+find_device() {
+  local out
+  out=$(kdeconnect-cli -a 2>/dev/null | grep "reachable" \
+        | sed -n 's/.*: \([0-9a-f]\{8,\}\).*/\1/p' | head -1 || true)
+  if [ -z "$out" ]; then
+    # Some sessions start apps on a foreign/ephemeral D-Bus (e.g. dbus-launch).
+    # KDE Connect registers on the systemd user bus — retry there.
+    if [ -S "$XDG_RUNTIME_DIR/bus" ] \
+       && [ "${DBUS_SESSION_BUS_ADDRESS:-}" != "unix:path=$XDG_RUNTIME_DIR/bus" ]; then
+      export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+      out=$(kdeconnect-cli -a 2>/dev/null | grep "reachable" \
+            | sed -n 's/.*: \([0-9a-f]\{8,\}\).*/\1/p' | head -1 || true)
+    fi
+  fi
+  if [ -z "$out" ]; then
+    die "no reachable phone found.
+  - open KDE Connect on your phone (Android may kill it in the background)
+  - check phone and computer are on the same network"
+  fi
+  printf '%s' "$out"
+}
+
+ensure_mounted() {
+  local mounted
+  mounted=$(sftp_call isMounted | grep -c true || true)
+  if [ "${mounted:-0}" -eq 0 ]; then
+    echo "Mounting your phone..." >&2
+    sftp_call mountAndWait >/dev/null
+    sleep 1
+  fi
+}
+
+connect() {
+  DEV=$(find_device)
+  ensure_mounted
+  local mnt
+  mnt=$(sftp_call mountPoint | sed -n "s/^('\(.*\)',)\$/\1/p")
+  MUSIC_DIR="$mnt/$PHONE_MUSIC"
+  [ -d "$MUSIC_DIR" ] || die "music folder not found inside the phone ($MUSIC_DIR).
+  set FLACAST_PHONE_MUSIC_DIR if your phone keeps music elsewhere"
+}
+
+# ── library cache ───────────────────────────────────────────────────────
+refresh_cache() {
+  echo "Listing your phone library (a few seconds)..." >&2
+  ( cd "$MUSIC_DIR" && find . -type f \
+      \( -iname '*.flac' -o -iname '*.m4a' -o -iname '*.mp3' \
+         -o -iname '*.ogg' -o -iname '*.opus' -o -iname '*.wav' \) ) \
+    | sed 's#^\./##' | sort -f > "$CACHE.tmp"
+  mv "$CACHE.tmp" "$CACHE"
+  awk 'END{print NR " tracks listed."}' "$CACHE" >&2
+}
+
+# ── playback ────────────────────────────────────────────────────────────
+build_playlist() {
+  local sel="$1" tmp
+  tmp=$(mktemp "$CACHE_DIR/queue.XXXXXX.m3u")
+  {
+    printf '%s\n' "$sel"
+    if [ "$RADIO" -eq 1 ]; then
+      # sample extra candidates so the tail is exactly RADIO_TAIL tracks
+      # even when some collide with the hand-picked ones
+      shuf -n "$((RADIO_TAIL + 10))" "$CACHE" \
+        | grep -Fxv -f <(printf '%s\n' "$sel") \
+        | head -n "$RADIO_TAIL" || true
+    fi
+  } | awk '!seen[$0]++' | sed "s#^#$MUSIC_DIR/#" > "$tmp"
+  printf '%s' "$tmp"
+}
+
+despedida() {
+  printf '\n\033[33m✱ Your phone is still MOUNTED. Unmount with: flacast --unmount\033[0m\n'
+  if [ -t 0 ]; then
+    local r
+    read -r -p "Unmount it now? [Y/n] " r || true
+    case "$r" in
+      n|N*) echo "  OK, left mounted." ;;
+      *)    sftp_call unmount >/dev/null 2>&1 && echo "  Phone unmounted. Bye!" ;;
+    esac
+  fi
+}
+
+picker_loop() {
+  local rc sel q
+  while true; do
+    rc=0
+    sel=$(fzf --multi --scheme=path --height=100% --reverse \
+          --prompt="flacast ❯ " \
+          --header "type to filter · TAB add · ENTER play · ESC quit" \
+          < "$CACHE") || rc=$?
+    [ "$rc" -ne 0 ] && break
+    [ -z "$sel" ] && break
+    q=$(build_playlist "$sel")
+    awk 'END{print NR " track(s) queued."}' "$q" >&2
+    mpv --no-video ${SHUFFLE:+--shuffle} --playlist="$q" "$@" || true
+    rm -f "$q"
+  done
+}
+
+# ── main ────────────────────────────────────────────────────────────────
+main() {
+  SHUFFLE="" RADIO=0
+  local action="library"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --fzf)     action="picker";  shift ;;
+      --radio)   RADIO=1;          shift ;;
+      --shuffle) SHUFFLE=1;        shift ;;
+      --refresh) action="refresh"; shift ;;
+      --unmount) action="unmount"; shift ;;
+      --help|-h)  usage;  exit 0 ;;
+      --version|-V) echo "flacast $VERSION"; exit 0 ;;
+      *) break ;;
+    esac
+  done
+
+  mkdir -p "$CACHE_DIR"
+
+  case "$action" in
+    refresh)
+      connect
+      refresh_cache
+      ;;
+    unmount)
+      DEV=$(find_device)
+      sftp_call unmount >/dev/null
+      echo "Phone unmounted."
+      ;;
+    library)
+      connect
+      echo "Playing your phone library (Ctrl+C to stop, q in mpv)..."
+      mpv --no-video ${SHUFFLE:+--shuffle} "$MUSIC_DIR" "$@" || true
+      despedida
+      ;;
+    picker)
+      connect
+      [ -s "$CACHE" ] || refresh_cache
+      picker_loop "$@"
+      despedida
+      ;;
+  esac
+}
+
+main "$@"
