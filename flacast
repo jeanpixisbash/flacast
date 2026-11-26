@@ -18,11 +18,10 @@ usage() {
 flacast $VERSION — play your phone's music on your desktop (KDE Connect + mpv + fzf)
 
 Usage:
-  flacast                     play the whole phone library
-  flacast --fzf               interactive picker; when playback ends the
-                              picker reopens (ESC quits the session)
-  flacast --fzf --radio       after your picks, keep going with random tracks
-  flacast --shuffle           random order
+  flacast                     interactive picker (the default)
+  flacast --radio             picker + endless random tail after your picks
+  flacast --all               play the whole phone library
+  flacast --shuffle           random order (alone or combined)
   flacast --refresh           rebuild the cached library listing
   flacast --unmount           unmount the phone
   flacast --help | --version
@@ -153,10 +152,11 @@ picker_loop() {
 # ── main ────────────────────────────────────────────────────────────────
 main() {
   SHUFFLE="" RADIO=0
-  local action="library"
+  local action="picker"
   while [ $# -gt 0 ]; do
     case "$1" in
       --fzf)     action="picker";  shift ;;
+      --all|--library) action="library"; shift ;;
       --radio)   RADIO=1;          shift ;;
       --shuffle) SHUFFLE=1;        shift ;;
       --refresh) action="refresh"; shift ;;

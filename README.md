@@ -47,10 +47,10 @@ The installer checks dependencies and copies the script to `~/.local/bin` (no su
 ## Usage
 
 ```bash
-flacast                 # play the whole phone library
-flacast --fzf           # interactive picker
-flacast --fzf --radio   # picker + endless random tail
-flacast --shuffle       # random order
+flacast                 # interactive picker (default)
+flacast --radio         # picker + endless random tail after your picks
+flacast --all           # play the whole phone library
+flacast --shuffle       # random order (alone or combined)
 flacast --refresh       # re-scan the phone (run after adding music)
 flacast --unmount       # release the phone
 ```

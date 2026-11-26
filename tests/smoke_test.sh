@@ -73,4 +73,21 @@ new_env
 rc=$(run_flacast --unmount)
 if [ "$rc" = 0 ] && [ "$(cat "$STUB_DIR/unmounts" 2>/dev/null || echo 0)" = 1 ]; then ok "unmount called"; else fail "unmount (rc=$rc)"; fi
 
+echo "== 7. no arguments → picker is the default =="
+new_env
+export FAKE_FZF_PICK="Song 3"
+rc=$(run_flacast)
+pl="$STUB_DIR/last_playlist.m3u"
+if [ "$rc" = 0 ] && [ -s "$pl" ] && grep -q "Song 3 - Artist.flac" "$pl"; then
+  ok "bare 'flacast' opens the picker"
+else fail "default is picker (rc=$rc)"; fi
+
+echo "== 8. --all plays the whole library directory =="
+new_env
+rc=$(run_flacast --all)
+first=$(head -1 "$STUB_DIR/mpv_args.log" 2>/dev/null || true)
+if [ "$rc" = 0 ] && [ "${first#* }" = "$TEST_MNT/storage/emulated/0/Media/Music" ]; then
+  ok "whole-library mode takes the music dir"
+else fail "--all mode (rc=$rc, args='$first')"; fi
+
 exit "$(summary >/dev/null; [ "$FAIL" -eq 0 ] && echo 0 || echo 1)"
