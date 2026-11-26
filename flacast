@@ -83,6 +83,12 @@ connect() {
   local mnt
   mnt=$(sftp_call mountPoint | sed -n "s/^('\(.*\)',)\$/\1/p")
   MUSIC_DIR="$mnt/$PHONE_MUSIC"
+  # the SFTP share can take a moment to become browsable right after mounting
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ -d "$MUSIC_DIR" ] && break
+    sleep 0.5
+  done
   [ -d "$MUSIC_DIR" ] || die "music folder not found inside the phone ($MUSIC_DIR).
   set FLACAST_PHONE_MUSIC_DIR if your phone keeps music elsewhere"
 }
