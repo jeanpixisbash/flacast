@@ -91,12 +91,26 @@ is not visible. flacast detects that and retries on the systemd user bus automat
 - [ ] USB/MTP fallback for users without KDE Connect.
 - [ ] `--copy` mode: sync the library to local disk instead of streaming.
 
+## AI assistance
+
+flacast is developed with the help of an AI coding agent (OpenCode) under human
+direction: the idea, the design decisions, testing on real hardware and every
+release are human-approved. The codebase is deliberately small and auditable —
+one bash script plus a stub-based test suite. AI-assisted contributions are
+welcome, but please disclose their use in your pull request; commits made with
+AI help carry an `Assisted-by:` trailer.
+
 ## Español (resumen)
 
 `flacast` reproduce la música de tu celular en tu PC **sin volver a descargarla**: la
 transmite por KDE Connect (SFTP) directo a mpv. FLAC nativo, selector difuso con `fzf`,
 y un modo `--radio` que sigue sonando solo. Requiere KDE Connect emparejado, `mpv` y
 `fzf`. Instalación a nivel de usuario, sin sudo.
+
+> Transparencia: el proyecto se desarrolla con ayuda de un agente de IA bajo dirección
+> humana — la idea, las decisiones de diseño, las pruebas en hardware real y cada
+> release son aprobadas por una persona. Las contribuciones con IA son bienvenidas si
+> se declaran en el PR.
 
 ## License
 
