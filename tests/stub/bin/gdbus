@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Test double for gdbus (only the KDE Connect SFTP calls flacast makes).
+# Stateful: isMounted is false until mountAndWait, true until unmount.
+STATE="$STUB_DIR"; mkdir -p "$STATE" 2>/dev/null
+METHOD=""
+prev=""
+for a in "$@"; do
+  [ "$prev" = "--method" ] && METHOD="$a"
+  prev="$a"
+done
+case "$METHOD" in
+  *isMounted)
+    if [ -e "$STATE/mounted" ]; then echo "(true,)"; else echo "(false,)"; fi ;;
+  *mountPoint)
+    echo "('$TEST_MNT',)" ;;
+  *mountAndWait)
+    echo 1 >> "$STATE/mounts"; touch "$STATE/mounted"; echo "(true,)" ;;
+  *unmount)
+    echo 1 >> "$STATE/unmounts"; rm -f "$STATE/mounted"; echo "(true,)" ;;
+  *)
+    echo "(false,)" ;;
+esac

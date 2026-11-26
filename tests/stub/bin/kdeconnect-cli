@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Test double for kdeconnect-cli (only the -a listing flacast uses).
+STATE="$STUB_DIR"; mkdir -p "$STATE" 2>/dev/null
+case "${1:-}" in
+  -a|--all-available)
+    N=$(cat "$STATE/cli_calls" 2>/dev/null || echo 0); N=$((N+1)); echo "$N" > "$STATE/cli_calls"
+    [ "${STUB_NO_DEVICE:-0}" = 1 ] && exit 0
+    if [ "$N" -ge "${STUB_DEVICE_ON_CALL:-1}" ]; then
+      echo "- TESTPHONE: 0123abcd (paired and reachable)"
+    fi
+    ;;
+esac
+exit 0

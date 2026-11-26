@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Test double for mpv: log args, snapshot the playlist, succeed.
+STATE="$STUB_DIR"; mkdir -p "$STATE" 2>/dev/null
+printf '%s\n' "$*" >> "$STATE/mpv_args.log"
+for a in "$@"; do
+  case "$a" in
+    --playlist=*) cp "${a#--playlist=}" "$STATE/last_playlist.m3u" ;;
+  esac
+done
+exit 0

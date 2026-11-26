@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Test double for fzf. Call 1 returns the selection configured via
+# FAKE_FZF_PICK (a grep pattern against the cache); any later call exits 1 (ESC).
+STATE="$STUB_DIR"; mkdir -p "$STATE" 2>/dev/null
+N=$(cat "$STATE/fzf_calls" 2>/dev/null || echo 0); N=$((N+1)); echo "$N" > "$STATE/fzf_calls"
+cache=$(cat)   # drain stdin (the library cache)
+if [ "$N" -eq 1 ] && [ -n "${FAKE_FZF_PICK:-}" ]; then
+  printf '%s\n' "$cache" | grep -i -- "$FAKE_FZF_PICK"
+  exit 0
+fi
+exit 1
