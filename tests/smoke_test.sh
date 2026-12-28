@@ -90,4 +90,21 @@ if [ "$rc" = 0 ] && [ "${first#* }" = "$TEST_MNT/storage/emulated/0/Media/Music"
   ok "whole-library mode takes the music dir"
 else fail "--all mode (rc=$rc, args='$first')"; fi
 
+echo "== 9. picked tracks retain special characters in a custom music directory =="
+for folder in 'R&B' 'Music #1' 'Live\takes'; do
+  cleanup
+  new_env
+  export FLACAST_PHONE_MUSIC_DIR="storage/emulated/0/$folder"
+  want="$TEST_MNT/$FLACAST_PHONE_MUSIC_DIR/Example.flac"
+  mkdir -p "${want%/*}"
+  : > "$want"
+  export FAKE_FZF_PICK="Example.flac"
+  rc=$(run_flacast --fzf)
+  pl="$STUB_DIR/last_playlist.m3u"
+  if [ "$rc" = 0 ] && [ -s "$pl" ] && [ "$(cat "$pl")" = "$want" ]; then
+    ok "picker preserves the directory $folder"
+  else fail "incorrect playlist path for $folder (rc=$rc)"; fi
+  unset FLACAST_PHONE_MUSIC_DIR
+done
+
 exit "$(summary >/dev/null; [ "$FAIL" -eq 0 ] && echo 0 || echo 1)"

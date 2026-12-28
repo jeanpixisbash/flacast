@@ -116,7 +116,7 @@ build_playlist() {
         | grep -Fxv -f <(printf '%s\n' "$sel") \
         | head -n "$RADIO_TAIL" || true
     fi
-  } | awk '!seen[$0]++' | sed "s#^#$MUSIC_DIR/#" > "$tmp"
+  } | MUSIC_DIR="$MUSIC_DIR" awk '!seen[$0]++ { print ENVIRON["MUSIC_DIR"] "/" $0 }' > "$tmp"
   printf '%s' "$tmp"
 }
 
